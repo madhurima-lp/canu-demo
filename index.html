@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Canu Interactive Pipeline (FASTA & Large k-mer)</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --border: #cbd5e1;
+      --text: #0f172a; --muted: #475569; --accent: #2563eb;
+      --err: #dc2626; --fix: #16a34a;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif; background: var(--bg);
+      color: var(--text); max-width: 1080px; margin: 1rem auto; padding: 0 1rem;
+    }
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem;
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.75rem;
+      align-items: center; justify-content: space-between;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    button {
+      padding: 0.45rem 0.85rem; border-radius: 6px; border: 1px solid var(--border);
+      background: #fff; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.secondary { background: #f1f5f9; }
+    textarea {
+      width: 100%; height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem; padding: 0.6rem; border: 1px solid var(--border);
+      border-radius: 6px; box-sizing: border-box; margin-top: 0.5rem;
+    }
+    .scroll-box {
+      overflow-x: auto; white-space: nowrap; background: #f1f5f9;
+      padding: 0.9rem; border-radius: 8px; border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;
+    }
+    .read-line { line-height: 1.65; }
+    .fix { background: #dcfce7; color: var(--fix); font-weight: bold; padding: 0 1px; border-radius: 2px; }
+    .trim { opacity: 0.35; text-decoration: line-through; }
+    .kmer-list { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+    .chip {
+      font-family: monospace; font-size: 0.8rem; padding: 0.2rem 0.5rem;
+      border: 1px solid var(--border); border-radius: 5px; background: #fff;
+    }
+    .warn { color: #b45309; background: #fef3c7; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+
+  <div class="panel toolbar">
+    <div class="btn-group">
+      <button data-step="0" class="active">1. Reads &amp; k-mers</button>
+      <button data-step="1">2. Correction</button>
+      <button data-step="2">3. Trimming</button>
+      <button data-step="3">4. Contig Assembly</button>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:0.85rem; align-items:center;">
+      <label><strong>k-mer (k):</strong> <span id="kVal">7</span>
+        <input id="kSlider" type="range" min="3" max="15" value="7" />
+      </label>
+      <button id="toggleFastaBtn" class="secondary">Paste Custom FASTA</button>
+      <button id="regenBtn" class="secondary">New Random Reads</button>
+    </div>
+  </div>
+
+  <div class="panel" id="fastaDrawer" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>Paste FASTA or raw sequences (one per line):</strong>
+      <button id="applyFastaBtn" class="active">Run Assembly on Input</button>
+    </div>
+    <textarea id="fastaInput" placeholder=">Read_1&#10;ATGCGTACGTTAGCTAGCATCG..."></textarea>
+  </div>
+
+  <div class="panel" id="view"></div>
+
+  <script>
+    let step = 0;
+    let kSize = 7;
+    let reads = [];
+
+    function generateRandomReads(rLen = 75) {
+      const bases = ["A", "C", "G", "T"];
+      const genomeLen = Math.round(rLen * 2.1);
+      let ref = "";
+      for (let i = 0; i < genomeLen; i++) ref += bases[Math.floor(Math.random() * 4)];
+
+      const numReads = 7;
+      const stepSize = Math.floor((genomeLen - rLen) / (numReads - 1));
+      const list = [];
+
+      for (let i = 0; i < numReads; i++) {
+        const start = i * stepSize;
+        const noisy = ref.slice(start, start + rLen).split("").map(b => {
+          if (Math.random() < 0.035) {
+            const alts = bases.filter(x => x !== b);
+            return alts[Math.floor(Math.random() * 3)];
+          }
+          return b;
+        }).join("");
+        list.push({ id: `Read_${i + 1}`, seq: noisy });
+      }
+      return list;
+    }
+
+    function parseFasta(text) {
+      const lines = text.trim().split(/\r?\n/);
+      const parsed = [];
+      let currentId = null;
+      let currentSeq = [];
+
+      lines.forEach(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        if (trimmed.startsWith(">")) {
+          if (currentId && currentSeq.length) {
+            parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
+          }
+          currentId = trimmed.slice(1).split(/\s+/)[0] || `Read_${parsed.length + 1}`;
+          currentSeq = [];
+        } else {
+          if (!currentId) currentId = `Read_${parsed.length + 1}`;
+          currentSeq.push(trimmed);
+          // Support plain one-sequence-per-line input without '>' headers
+          if (!text.includes(">")) {
+            parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
+            currentId = null;
+            currentSeq = [];
+          }
+        }
+      });
+      if (currentId && currentSeq.length) {
+        parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
+      }
+      return parsed.filter(r => r.seq.length >= 4);
+    }
+
+    function alignReadsByKmer(inputReads, k) {
+      if (!inputReads.length) return { aligned: [], consensus: "", coverage: [], unanchored: 0 };
+
+      const placed = [{ ...inputReads[0], offset: 0, anchored: true }];
+      let unanchoredCount = 0;
+
+      for (let i = 1; i < inputReads.length; i++) {
+        const curr = inputReads[i];
+        let bestOffset = null;
+        let bestHits = 0;
+
+        // Compare against all already-placed reads to find strongest k-mer anchor
+        for (const prev of placed) {
+          const prevMap = {};
+          for (let p = 0; p <= prev.seq.length - k; p++) {
+            const km = prev.seq.slice(p, p + k);
+            if (!(km in prevMap)) prevMap[km] = p;
+          }
+          const shiftVotes = {};
+          for (let c = 0; c <= curr.seq.length - k; c++) {
+            const km = curr.seq.slice(c, c + k);
+            if (km in prevMap) {
+              const shift = prev.offset + (prevMap[km] - c);
+              shiftVotes[shift] = (shiftVotes[shift] || 0) + 1;
+            }
+          }
+          for (const [shiftStr, hits] of Object.entries(shiftVotes)) {
+            if (hits > bestHits) {
+              bestHits = hits;
+              bestOffset = Number(shiftStr);
+            }
+          }
+        }
+
+        if (bestOffset !== null) {
+          placed.push({ ...curr, offset: bestOffset, anchored: true });
+        } else {
+          unanchoredCount++;
+          const fallback = placed[placed.length - 1].offset + 12;
+          placed.push({ ...curr, offset: fallback, anchored: false });
+        }
+      }
+
+      const minOff = Math.min(...placed.map(r => r.offset));
+      placed.forEach(r => r.offset -= minOff);
+
+      const maxLen = Math.max(...placed.map(r => r.offset + r.seq.length));
+      const pileup = Array.from({ length: maxLen }, () => ({}));
+      placed.forEach(r => {
+        for (let i = 0; i < r.seq.length; i++) {
+          const b = r.seq[i];
+          pileup[r.offset + i][b] = (pileup[r.offset + i][b] || 0) + 1;
+        }
+      });
+
+      const consensus = pileup.map(col =>
+        Object.entries(col).sort((a, b) => b[1] - a[1])[0]?.[0] || "N"
+      ).join("");
+
+      const coverage = pileup.map(col => Object.values(col).reduce((a, b) => a + b, 0));
+
+      return {
+        aligned: placed.map(r => ({
+          ...r,
+          corrected: consensus.slice(r.offset, r.offset + r.seq.length)
+        })),
+        consensus,
+        coverage,
+        unanchored: unanchoredCount
+      };
+    }
+
+    function render() {
+      const { aligned, consensus, coverage, unanchored } = alignReadsByKmer(reads, kSize);
+      const view = document.getElementById("view");
+      const warnHtml = unanchored > 0
+        ? `<p class="warn"><strong>Note:</strong> ${unanchored} read(s) shared no exact ${kSize}-mer anchor. Try lowering <strong>k</strong> to increase overlap sensitivity.</p>`
+        : "";
+
+      if (step === 0) {
+        const counts = {};
+        reads.forEach(r => {
+          for (let i = 0; i <= r.seq.length - kSize; i++) {
+            const km = r.seq.slice(i, i + kSize);
+            counts[km] = (counts[km] || 0) + 1;
+          }
+        });
+        const topKmers = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 14);
+
+        view.innerHTML = `
+          <h3>Step 1: Raw Reads (${reads.length} reads) &amp; ${kSize}-mer Seeds</h3>
+          <p>Canu extracts <strong>${kSize}-mers</strong> and weights rare seeds higher (TF-IDF) to find true overlaps.</p>
+          <div class="scroll-box">
+            ${reads.map(r => `<div class="read-line"><strong>${r.id}:</strong> ${r.seq}</div>`).join("")}
+          </div>
+          <div class="kmer-list">
+            ${topKmers.map(([km, c]) => `<span class="chip">${km} (${c}x)</span>`).join("")}
+          </div>
+        `;
+      } else if (step === 1) {
+        view.innerHTML = `
+          <h3>Step 2: ${kSize}-mer Overlap Alignment &amp; Error Correction</h3>
+          ${warnHtml}
+          <p>Reads anchored via shared ${kSize}-mers vote on each column; sequencing errors are corrected (green).</p>
+          <div class="scroll-box">
+            ${aligned.map(r => {
+              const html = r.corrected.split("").map((b, i) =>
+                b !== r.seq[i] ? `<span class="fix">${b}</span>` : b
+              ).join("");
