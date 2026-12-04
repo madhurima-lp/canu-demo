@@ -212,7 +212,7 @@
       };
     }
 
-    function render() {
+function render() {
       const { aligned, consensus, coverage, unanchored } = alignReadsByKmer(reads, kSize);
       const view = document.getElementById("view");
       const warnHtml = unanchored > 0
@@ -249,3 +249,74 @@
               const html = r.corrected.split("").map((b, i) =>
                 b !== r.seq[i] ? `<span class="fix">${b}</span>` : b
               ).join("");
+              return `<div class="read-line"><strong>${r.id}:</strong> ${"&nbsp;".repeat(r.offset)}${html}</div>`;
+            }).join("")}
+          </div>
+        `;
+      } else if (step === 2) {
+        view.innerHTML = `
+          <h3>Step 3: Overlap-Based Trimming</h3>
+          ${warnHtml}
+          <p>Single-coverage overhangs (faded/strikethrough) are trimmed so low-support ends do not corrupt the graph.</p>
+          <div class="scroll-box">
+            ${aligned.map(r => {
+              const html = r.corrected.split("").map((b, i) =>
+                coverage[r.offset + i] < 2 ? `<span class="trim">${b}</span>` : b
+              ).join("");
+              return `<div class="read-line"><strong>${r.id}:</strong> ${"&nbsp;".repeat(r.offset)}${html}</div>`;
+            }).join("")}
+          </div>
+        `;
+      } else {
+        const trimmedContig = consensus.split("").filter((_, idx) => coverage[idx] >= 2).join("");
+        view.innerHTML = `
+          <h3>Step 4: Final Assembled Contig (${trimmedContig.length} bp)</h3>
+          ${warnHtml}
+          <p>Trimmed reads traverse the Best Overlap Graph to produce the consensus contig:</p>
+          <div class="scroll-box" style="color:#1e3a8a; font-weight:bold;">${trimmedContig || "(Insufficient overlap — lower k-mer size)"}</div>
+        `;
+      }
+    }
+
+    document.querySelectorAll("button[data-step]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        step = Number(btn.dataset.step);
+        document.querySelectorAll("button[data-step]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        render();
+      });
+    });
+
+    document.getElementById("kSlider").addEventListener("input", e => {
+      kSize = Number(e.target.value);
+      document.getElementById("kVal").textContent = kSize;
+      render();
+    });
+
+    document.getElementById("regenBtn").addEventListener("click", () => {
+      reads = generateRandomReads(75);
+      document.getElementById("fastaInput").value = reads.map(r => `>${r.id}\n${r.seq}`).join("\n");
+      render();
+    });
+
+    document.getElementById("toggleFastaBtn").addEventListener("click", () => {
+      const drawer = document.getElementById("fastaDrawer");
+      drawer.style.display = drawer.style.display === "none" ? "block" : "none";
+    });
+
+    document.getElementById("applyFastaBtn").addEventListener("click", () => {
+      const parsed = parseFasta(document.getElementById("fastaInput").value);
+      if (parsed.length >= 2) {
+        reads = parsed;
+        render();
+      } else {
+        alert("Please enter at least 2 valid DNA sequences (minimum 4 bp each).");
+      }
+    });
+
+    reads = generateRandomReads(75);
+    document.getElementById("fastaInput").value = reads.map(r => `>${r.id}\n${r.seq}`).join("\n");
+    render();
+  </script>
+</body>
+</html>
