@@ -1,322 +1,436 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Canu Interactive Pipeline (FASTA & Large k-mer)</title>
-  <style>
-    :root {
-      --bg: #f8fafc; --card: #ffffff; --border: #cbd5e1;
-      --text: #0f172a; --muted: #475569; --accent: #2563eb;
-      --err: #dc2626; --fix: #16a34a;
-    }
-    body {
-      font-family: system-ui, -apple-system, sans-serif; background: var(--bg);
-      color: var(--text); max-width: 1080px; margin: 1rem auto; padding: 0 1rem;
-    }
-    .panel {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem;
-    }
-    .toolbar {
-      display: flex; flex-wrap: wrap; gap: 0.75rem;
-      align-items: center; justify-content: space-between;
-    }
-    .btn-group { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    button {
-      padding: 0.45rem 0.85rem; border-radius: 6px; border: 1px solid var(--border);
-      background: #fff; cursor: pointer; font-weight: 600; font-size: 0.9rem;
-    }
-    button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    button.secondary { background: #f1f5f9; }
-    textarea {
-      width: 100%; height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.82rem; padding: 0.6rem; border: 1px solid var(--border);
-      border-radius: 6px; box-sizing: border-box; margin-top: 0.5rem;
-    }
-    .scroll-box {
-      overflow-x: auto; white-space: nowrap; background: #f1f5f9;
-      padding: 0.9rem; border-radius: 8px; border: 1px solid var(--border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem;
-    }
-    .read-line { line-height: 1.65; }
-    .fix { background: #dcfce7; color: var(--fix); font-weight: bold; padding: 0 1px; border-radius: 2px; }
-    .trim { opacity: 0.35; text-decoration: line-through; }
-    .kmer-list { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-    .chip {
-      font-family: monospace; font-size: 0.8rem; padding: 0.2rem 0.5rem;
-      border: 1px solid var(--border); border-radius: 5px; background: #fff;
-    }
-    .warn { color: #b45309; background: #fef3c7; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.88rem; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canu, step by step: from DNA to contigs</title>
+<meta name="description" content="A plain-language guide to every step of the Canu long-read genome assembler (Koren et al. 2017), from collecting DNA to building contigs, with an interactive lab.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 18c4 6 22 6 26 0' fill='none' stroke='%23257de0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M8 13h16' stroke='%23f47230' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
+<header class="topbar"><div class="inner">
+  <a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 18c4 6 22 6 26 0" fill="none" stroke="var(--series-1)" stroke-width="3" stroke-linecap="round"/><path d="M8 13h16" stroke="var(--series-2)" stroke-width="3" stroke-linecap="round"/></svg>Canu, step by step</a>
+  <nav><a href="index.html" class="active">Guide</a><a href="lab.html">Interactive lab</a><a href="#glossary">Glossary</a></nav>
+</div></header>
 
-  <div class="panel toolbar">
-    <div class="btn-group">
-      <button data-step="0" class="active">1. Reads &amp; k-mers</button>
-      <button data-step="1">2. Correction</button>
-      <button data-step="2">3. Trimming</button>
-      <button data-step="3">4. Contig Assembly</button>
-    </div>
+<div class="guide">
+<aside class="toc" aria-label="Contents">
+  <ol id="toc">
+    <li><a href="#start">Start here</a></li>
+    <li><a href="#big-picture">The big picture</a></li>
+    <li class="part">A. Collecting the data</li>
+    <li class="sub"><a href="#a-sample">A1. Choosing the sample</a></li>
+    <li class="sub"><a href="#a-dna">A2. Extracting long DNA</a></li>
+    <li class="sub"><a href="#a-library">A3. Preparing the library</a></li>
+    <li class="sub"><a href="#a-run">A4. The sequencing run</a></li>
+    <li class="sub"><a href="#a-basecall">A5. Base calling and files</a></li>
+    <li class="sub"><a href="#a-qc">A6. Checking the reads</a></li>
+    <li class="part">B. Starting Canu</li>
+    <li class="sub"><a href="#b-run">B1. The command and the plan</a></li>
+    <li class="sub"><a href="#b-stores">B2. Shared machinery</a></li>
+    <li class="part">C. Correction stage</li>
+    <li class="sub"><a href="#s-kmer">C1. Counting k-mers, tf-idf</a></li>
+    <li class="sub"><a href="#s-minhash">C2. MinHash sketches</a></li>
+    <li class="sub"><a href="#s-mash">C3. Mash estimates, overlap store</a></li>
+    <li class="sub"><a href="#s-correct">C4. Correcting the reads</a></li>
+    <li class="part">D. Trimming stage</li>
+    <li class="sub"><a href="#s-trim">D1. Trimming, chimeras, hairpins</a></li>
+    <li class="part">E. Assembly stage</li>
+    <li class="sub"><a href="#s-oea">E1. Overlaps and error adjustment</a></li>
+    <li class="sub"><a href="#s-bogart">E2. Bogart: cutoff and graph</a></li>
+    <li class="sub"><a href="#s-contigs">E3. Bogart: contigs and repeats</a></li>
+    <li class="sub"><a href="#s-consensus">E4. Consensus and outputs</a></li>
+    <li class="part">F. After the contigs</li>
+    <li class="sub"><a href="#f-after">F1. Polishing and evaluation</a></li>
+    <li class="sub"><a href="#f-results">F2. What the paper found</a></li>
+    <li class="sub"><a href="#f-limits">F3. Limits and what came next</a></li>
+    <li class="part">Reference</li>
+    <li class="sub"><a href="#glossary">Glossary</a></li>
+    <li class="sub"><a href="#sources">Sources</a></li>
+  </ol>
+</aside>
 
-    <div style="display:flex; flex-wrap:wrap; gap:0.85rem; align-items:center;">
-      <label><strong>k-mer (k):</strong> <span id="kVal">7</span>
-        <input id="kSlider" type="range" min="3" max="15" value="7" />
-      </label>
-      <button id="toggleFastaBtn" class="secondary">Paste Custom FASTA</button>
-      <button id="regenBtn" class="secondary">New Random Reads</button>
-    </div>
-  </div>
+<main class="content">
+<section class="hero" id="start">
+  <h1>Canu, step by step</h1>
+  <p class="lede">A guide to every step of the Canu genome assembler, from collecting DNA to building contigs. It is written for readers with no biology or computing background, but it doesn't skip any of the methods.</p>
+  <p>Canu was described by Sergey Koren, Brian Walenz, Konstantin Berlin, Jason Miller, Nicholas Bergman and Adam Phillippy in <i>Genome Research</i> (2017). It assembles genomes from long, error-prone reads made by PacBio and Oxford Nanopore machines. This guide follows the data in order. Each step says what goes in, what comes out, and why Canu does it that way. Step numbers point to the paper's pages and figures.</p>
+  <p>To <b>see</b> the steps happen, open the <a href="lab.html">interactive lab</a>. There you can paste or upload a FASTA file (a piece of a fruit fly or human chromosome, or anything else) and watch a small version of every stage run in your browser.</p>
+  <a class="lablink" href="lab.html#demo">Open the lab with the demo genome →</a>
+</section>
 
-  <div class="panel" id="fastaDrawer" style="display:none;">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <strong>Paste FASTA or raw sequences (one per line):</strong>
-      <button id="applyFastaBtn" class="active">Run Assembly on Input</button>
-    </div>
-    <textarea id="fastaInput" placeholder=">Read_1&#10;ATGCGTACGTTAGCTAGCATCG..."></textarea>
-  </div>
+<section id="big-picture">
+  <h2>The big picture</h2>
+  <p>A genome is a very long text written with four letters: A, C, G and T. A human genome has about 3.1 billion of them, and a fruit fly genome about 140 million. No machine can read a chromosome from one end to the other. Instead, DNA from many cells is broken into pieces and each piece is read. A read is the letters of one piece. <b>Assembly</b> means putting the reads back together by finding where they overlap, like rebuilding a book from thousands of shredded copies.</p>
+  <figure class="figure">
+    <svg viewBox="0 0 820 230" role="img" aria-label="Overlapping reads joined into a contig, with a repeat causing confusion">
+      <style>.t{font:13px system-ui,sans-serif;fill:var(--text-primary)}.s{font:12px system-ui,sans-serif;fill:var(--text-secondary)}</style>
+      <rect x="20" y="22" width="780" height="12" rx="3" fill="var(--muted-mark)"/>
+      <rect x="250" y="20" width="90" height="16" rx="3" fill="var(--series-4)"/><rect x="560" y="20" width="90" height="16" rx="3" fill="var(--series-4)"/>
+      <text class="t" x="20" y="14">the genome (unknown)</text><text class="s" x="252" y="52">repeat copy 1</text><text class="s" x="562" y="52">repeat copy 2</text>
+      <g stroke-width="7" stroke-linecap="round">
+        <line x1="30" y1="80" x2="210" y2="80" stroke="var(--series-1)"/><line x1="150" y1="96" x2="330" y2="96" stroke="var(--series-1)"/><line x1="290" y1="112" x2="470" y2="112" stroke="var(--series-1)"/>
+        <line x1="420" y1="80" x2="600" y2="80" stroke="var(--series-1)"/><line x1="540" y1="96" x2="720" y2="96" stroke="var(--series-1)"/><line x1="640" y1="112" x2="790" y2="112" stroke="var(--series-1)"/>
+        <line x1="230" y1="140" x2="380" y2="140" stroke="var(--series-6)"/>
+      </g>
+      <text class="s" x="390" y="144">a read spanning a repeat copy shows which sides belong together</text>
+      <rect x="20" y="170" width="780" height="10" rx="3" fill="var(--text-primary)"/>
+      <text class="t" x="20" y="204">contig: the reads joined where they overlap</text>
+      <text class="s" x="20" y="222">If no read spans a repeat, an assembler cannot tell which side goes with which copy, so it must either stop (break the contig) or guess.</text>
+    </svg>
+    <figcaption>Reads (blue) overlap and are joined into a contig (black). Repeats (yellow) are the main problem, because reads from different copies look alike.</figcaption>
+  </figure>
+  <p>Long reads, often more than 10,000 letters, span many more repeats than the short reads of older machines. But in 2017 they had 10–20% errors, sometimes 30%. Canu's job is to deal with both facts. It works in three stages, and each stage begins by finding which reads overlap:</p>
+  <figure class="figure">
+    <svg viewBox="0 0 820 150" role="img" aria-label="Canu pipeline: reads, correction, trimming, assembly, contigs">
+      <style>.b{font:600 13px system-ui,sans-serif;fill:#fff}.c{font:12px system-ui,sans-serif;fill:var(--text-secondary)}</style>
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--text-secondary)"/></marker></defs>
+      <rect x="10" y="30" width="110" height="46" rx="8" fill="var(--text-secondary)"/><text class="b" x="65" y="58" text-anchor="middle">raw reads</text>
+      <rect x="160" y="30" width="170" height="46" rx="8" fill="var(--series-6)"/><text class="b" x="245" y="58" text-anchor="middle">1. correction</text>
+      <rect x="370" y="30" width="150" height="46" rx="8" fill="var(--series-8)"/><text class="b" x="445" y="58" text-anchor="middle">2. trimming</text>
+      <rect x="560" y="30" width="150" height="46" rx="8" fill="var(--series-7)"/><text class="b" x="635" y="58" text-anchor="middle">3. assembly</text>
+      <rect x="740" y="30" width="72" height="46" rx="8" fill="var(--text-primary)"/><text class="b" x="776" y="58" text-anchor="middle">contigs</text>
+      <g stroke="var(--text-secondary)" stroke-width="2" marker-end="url(#ar)"><line x1="122" y1="53" x2="156" y2="53"/><line x1="332" y1="53" x2="366" y2="53"/><line x1="522" y1="53" x2="556" y2="53"/><line x1="712" y1="53" x2="736" y2="53"/></g>
+      <text class="c" x="245" y="100" text-anchor="middle">fix most errors by</text><text class="c" x="245" y="116" text-anchor="middle">voting among overlapping reads</text>
+      <text class="c" x="445" y="100" text-anchor="middle">cut unsupported ends,</text><text class="c" x="445" y="116" text-anchor="middle">chimeras and hairpins</text>
+      <text class="c" x="635" y="100" text-anchor="middle">build the overlap graph,</text><text class="c" x="635" y="116" text-anchor="middle">walk it, check repeats</text>
+    </svg>
+    <figcaption>The three stages, coloured as in the paper's Figure 1. Each can also be run on its own.</figcaption>
+  </figure>
+  <p>The paper's two key ideas are in its title. <b>Adaptive k-mer weighting</b> (sections C1–C2) finds overlaps quickly without being swamped by repeats. <b>Repeat separation</b> (sections E2–E3) builds the assembly without wrongly joining different copies of a repeat. Both share one principle: <i>let the data decide what counts as a repeat, instead of fixed cut-offs.</i></p>
+</section>
 
-  <div class="panel" id="view"></div>
+<h2>A. Collecting the data</h2>
+<p>Everything Canu can do depends on the reads it is given. These steps happen in the lab and on the sequencing machine, before any assembly software runs.</p>
 
-  <script>
-    let step = 0;
-    let kSize = 7;
-    let reads = [];
+<section class="step" id="a-sample">
+  <h3><span class="num">A1</span>Choosing the sample</h3>
+  <div class="io"><div><b>In</b>an organism: a bacterium, a fly, a plant, a person</div><div><b>Out</b>a tissue or cell sample to take DNA from</div></div>
+  <p>Most animals and plants are <b>diploid</b>: they carry two copies of each chromosome, one from each parent. Each inherited copy is called a <b>haplotype</b>. Where the two copies differ, an assembler sees two slightly different versions of the same stretch, which behaves like a repeat. To make assembly easier, scientists often choose samples where the two copies are identical or nearly so:</p>
+  <ul>
+    <li>inbred lab strains of the fruit fly or of the plant <i>Arabidopsis</i>, where both copies are almost the same</li>
+    <li>CHM1, a human cell line in which both copies came from one parent; the paper calls it "effectively haploid"</li>
+    <li>bacteria, which have a single main chromosome, sometimes with extra small rings of DNA called <b>plasmids</b></li>
+  </ul>
+  <p>The paper also assembled HX1, an ordinary diploid human genome (a Chinese individual). There, Canu merged the two parental copies into one, as section F3 explains.</p>
+  <p class="paper">Paper: CHM1 and HX1, p. 728; organisms tested, Table 1.</p>
+</section>
 
-    function generateRandomReads(rLen = 75) {
-      const bases = ["A", "C", "G", "T"];
-      const genomeLen = Math.round(rLen * 2.1);
-      let ref = "";
-      for (let i = 0; i < genomeLen; i++) ref += bases[Math.floor(Math.random() * 4)];
+<section class="step" id="a-dna">
+  <h3><span class="num">A2</span>Extracting long DNA</h3>
+  <div class="io"><div><b>In</b>cells</div><div><b>Out</b>purified DNA molecules, ideally tens of thousands of letters long</div></div>
+  <p>Cells are broken open and the DNA is purified. DNA is a long, fragile thread that breaks easily when stirred or pipetted. A read can never be longer than the molecule it comes from, so long-read projects use gentle methods to keep the DNA in long pieces ("high molecular weight" DNA).</p>
+  <p class="why">Why it matters: the longest reads are the ones that span repeats. The paper notes that PacBio read lengths follow a long-tailed (log-normal) distribution. More data means more of the rare very long reads, which is why Canu keeps improving with more coverage.</p>
+</section>
 
-      const numReads = 7;
-      const stepSize = Math.floor((genomeLen - rLen) / (numReads - 1));
-      const list = [];
+<section class="step" id="a-library">
+  <h3><span class="num">A3</span>Preparing the library</h3>
+  <div class="io"><div><b>In</b>long DNA</div><div><b>Out</b>a "library": DNA fragments with adapters attached, ready for the machine</div></div>
+  <p>The DNA is cut to the target size, very short pieces are removed (size selection), and short artificial pieces of DNA called <b>adapters</b> are attached to the ends so the machine can grab them.</p>
+  <ul>
+    <li><b>PacBio</b> attaches a hairpin-shaped adapter to each end, turning each double-stranded fragment into a closed loop. The copying enzyme can then go round it more than once.</li>
+    <li><b>Oxford Nanopore</b> attaches an adapter carrying a motor protein that feeds the strand through the pore. In the older "2D" mode, a hairpin also linked the two strands, so the machine read one strand, the hairpin, and then the other strand back.</li>
+  </ul>
+  <p class="why">Two faults that Canu must later clean up start here. A <b>chimera</b> is two unrelated fragments stuck together, which makes a read that joins distant parts of the genome. A <b>missed hairpin adapter</b> makes a read run through the hairpin and back, so it contains a stretch followed by its own mirror image. The trimming stage (D1) hunts for both.</p>
+</section>
 
-      for (let i = 0; i < numReads; i++) {
-        const start = i * stepSize;
-        const noisy = ref.slice(start, start + rLen).split("").map(b => {
-          if (Math.random() < 0.035) {
-            const alts = bases.filter(x => x !== b);
-            return alts[Math.floor(Math.random() * 3)];
-          }
-          return b;
-        }).join("");
-        list.push({ id: `Read_${i + 1}`, seq: noisy });
-      }
-      return list;
-    }
+<section class="step" id="a-run">
+  <h3><span class="num">A4</span>The sequencing run</h3>
+  <div class="io"><div><b>In</b>the library</div><div><b>Out</b>raw signals: flashes of light (PacBio) or electrical current (Nanopore)</div></div>
+  <p><b>PacBio single-molecule real-time (SMRT) sequencing.</b> One copying enzyme (DNA polymerase) sits at the bottom of each of many thousands of microscopic wells (zero-mode waveguides). As it copies a single DNA molecule, each letter it adds carries a dye that flashes a colour, and a camera records the flashes. Errors come mostly from flashes that are missed (a missing letter, or deletion) or extra (an inserted letter). The paper stresses that PacBio errors are <b>largely random</b>, so they cancel out when many reads are compared. The paper uses two versions of PacBio's chemistry, P5-C3 and the newer, longer-reading P6-C4. In <b>circular consensus</b> (CCS) mode, the enzyme goes round the loop several times for a more accurate but shorter read.</p>
+  <p><b>Oxford Nanopore.</b> A single DNA strand is pulled through a tiny protein pore in a membrane, and the machine records how the passing letters change an electric current. The pocket-sized MinION device in the paper used pore versions named R7.3 and R9. Its errors are partly <b>systematic</b>: some patterns, such as long runs of the same letter, are misread the same way every time, so voting does not fully remove them. In one E. coli data set, single-strand "1D" reads averaged about 70% accuracy and "2D" reads about 86%.</p>
+  <p class="paper">Paper: error behaviour, p. 722–723; 1D and 2D, p. 728 and Figure 5A.</p>
+</section>
 
-    function parseFasta(text) {
-      const lines = text.trim().split(/\r?\n/);
-      const parsed = [];
-      let currentId = null;
-      let currentSeq = [];
+<section class="step" id="a-basecall">
+  <h3><span class="num">A5</span>Base calling and file formats</h3>
+  <div class="io"><div><b>In</b>raw signals</div><div><b>Out</b>reads as text: FASTA or FASTQ files</div></div>
+  <p><b>Base calling</b> turns the flashes or the current into letters. The reads are saved as text files. A <b>FASTA</b> file has a header line starting with <code>&gt;</code> and then the letters. A <b>FASTQ</b> file adds a quality score for every letter on the Phred scale: Q10 means 1 error in 10, Q20 1 in 100, Q30 1 in 1,000, and Q40 1 in 10,000 (99.99% correct).</p>
+  <p class="why">Canu reads FASTA or FASTQ. The paper notes that the raw signal holds more information than these quality scores, which is why the final "polishing" step (F1) goes back to the signal.</p>
+</section>
 
-      lines.forEach(line => {
-        const trimmed = line.trim();
-        if (!trimmed) return;
-        if (trimmed.startsWith(">")) {
-          if (currentId && currentSeq.length) {
-            parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
-          }
-          currentId = trimmed.slice(1).split(/\s+/)[0] || `Read_${parsed.length + 1}`;
-          currentSeq = [];
-        } else {
-          if (!currentId) currentId = `Read_${parsed.length + 1}`;
-          currentSeq.push(trimmed);
-          // Support plain one-sequence-per-line input without '>' headers
-          if (!text.includes(">")) {
-            parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
-            currentId = null;
-            currentSeq = [];
-          }
-        }
-      });
-      if (currentId && currentSeq.length) {
-        parsed.push({ id: currentId, seq: currentSeq.join("").toUpperCase().replace(/[^ACGTN]/g, "") });
-      }
-      return parsed.filter(r => r.seq.length >= 4);
-    }
+<section class="step" id="a-qc">
+  <h3><span class="num">A6</span>Checking the reads</h3>
+  <div class="io"><div><b>In</b>the read files</div><div><b>Out</b>numbers that tell you what the assembly can achieve</div></div>
+  <ul>
+    <li><b>Yield</b>: the total number of letters read.</li>
+    <li><b>Coverage</b> (or depth): yield divided by genome size. "20×" means each letter of the genome appears in about 20 reads.</li>
+    <li><b>Read length distribution</b>, often summarised by the read N50: half of all letters are in reads at least this long.</li>
+    <li><b>Genome size</b>: an estimate you must give Canu, used to work out coverage and settings.</li>
+  </ul>
+  <p class="why">The paper found that Canu works with as little as 20× coverage and kept improving up to about 50× on the plant <i>Arabidopsis</i>. Earlier methods recommended at least 50×.</p>
+  <p class="paper">Paper: coverage experiment, p. 726–727 and Figure 4.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 1 shows simulated reads, their errors and their coverage →</a>
+</section>
 
-    function alignReadsByKmer(inputReads, k) {
-      if (!inputReads.length) return { aligned: [], consensus: "", coverage: [], unanchored: 0 };
+<h2>B. Starting Canu</h2>
 
-      const placed = [{ ...inputReads[0], offset: 0, anchored: true }];
-      let unanchoredCount = 0;
+<section class="step" id="b-run">
+  <h3><span class="num">B1</span>The command and the plan</h3>
+  <div class="io"><div><b>In</b>reads, an estimated genome size, the read type</div><div><b>Out</b>a run plan spread over the available computers</div></div>
+  <p>Canu is a command-line program. You give it a name for the run, an output folder, the genome size and the reads, marked as PacBio or Nanopore. In the version used in the paper (1.3), raw reads were marked <code>-pacbio-raw</code> or <code>-nanopore-raw</code>; newer versions use <code>-pacbio</code> or <code>-nanopore</code>. For example:</p>
+  <p><code>canu -p asm -d fly_assembly genomeSize=140m -pacbio-raw reads.fastq</code></p>
+  <p>Canu then looks at the computers available: one machine, or a cluster run by a job scheduler such as SLURM, SGE, LSF or PBS. It chooses settings to use them fully. The paper's example: on 10 computers with 18 cores and 32 GB of memory each, it would run 3 jobs per computer, each with 6 threads and 10 GB.</p>
+  <p class="paper">Paper: Architecture, p. 723 and Methods, p. 731.</p>
+</section>
 
-      for (let i = 1; i < inputReads.length; i++) {
-        const curr = inputReads[i];
-        let bestOffset = null;
-        let bestHits = 0;
+<section class="step" id="b-stores">
+  <h3><span class="num">B2</span>Shared machinery: stores, k-mer counting and overlapping</h3>
+  <p>All three stages are built the same way:</p>
+  <ol>
+    <li><b>Load the reads</b> into an indexed on-disk database (a "store"). After that, the original files are not needed.</li>
+    <li><b>Count k-mers.</b> A k-mer is a run of k letters. Canu's k-mer counter is called meryl.</li>
+    <li><b>Find overlaps</b> between all pairs of reads. The correction stage uses MHAP (sections C1–C3); trimming and assembly use an older, more exact overlapper from the Celera Assembler, called overlapInCore.</li>
+    <li><b>Store the overlaps</b> in an indexed overlap store, sorted so that all overlaps of one read sit together.</li>
+  </ol>
+  <p>Throughout the run, Canu writes summary statistics to plain-text and HTML reports.</p>
+</section>
 
-        // Compare against all already-placed reads to find strongest k-mer anchor
-        for (const prev of placed) {
-          const prevMap = {};
-          for (let p = 0; p <= prev.seq.length - k; p++) {
-            const km = prev.seq.slice(p, p + k);
-            if (!(km in prevMap)) prevMap[km] = p;
-          }
-          const shiftVotes = {};
-          for (let c = 0; c <= curr.seq.length - k; c++) {
-            const km = curr.seq.slice(c, c + k);
-            if (km in prevMap) {
-              const shift = prev.offset + (prevMap[km] - c);
-              shiftVotes[shift] = (shiftVotes[shift] || 0) + 1;
-            }
-          }
-          for (const [shiftStr, hits] of Object.entries(shiftVotes)) {
-            if (hits > bestHits) {
-              bestHits = hits;
-              bestOffset = Number(shiftStr);
-            }
-          }
-        }
+<h2>C. The correction stage</h2>
+<p>Goal: turn reads with 10–30% errors into reads with about 1–2% errors, without erasing the small real differences between repeat copies. Without this, a 2% difference between two copies of a repeat would be invisible under 15% random noise.</p>
 
-        if (bestOffset !== null) {
-          placed.push({ ...curr, offset: bestOffset, anchored: true });
-        } else {
-          unanchoredCount++;
-          const fallback = placed[placed.length - 1].offset + 12;
-          placed.push({ ...curr, offset: fallback, anchored: false });
-        }
-      }
+<section class="step" id="s-kmer">
+  <h3><span class="num">C1</span>Counting k-mers and setting tf-idf weights</h3>
+  <div class="io"><div><b>In</b>raw reads</div><div><b>Out</b>a count for every k-mer, and a weight for each</div></div>
+  <p>To find overlaps fast, reads are compared by their k-mers (MHAP uses k = 16), the way you might compare two books by the words they use. Repeats cause trouble: a k-mer from a repeat appears in thousands of reads and makes all of them look related. Older assemblers simply ignored k-mers seen more often than a fixed threshold. That loses real overlaps, especially for DNA that is common only because it is present in extra copies.</p>
+  <p>Canu borrows <b>tf-idf</b> from search engines and text analysis. In the paper's analogy, a read is a document, all the reads are the corpus, and k-mers are words. The weight of k-mer q in a read is:</p>
+  <p class="callout"><b>w<sub>q</sub> = tf<sub>q</sub> × idf<sub>q</sub></b> (Equation 1)<br><b>idf<sub>q</sub> = T( log(f<sub>max</sub> / f<sub>q</sub>) − a )</b> (Equation 2)</p>
+  <ul>
+    <li><b>tf<sub>q</sub></b> (term frequency): how many times q occurs in this read.</li>
+    <li><b>f<sub>q</sub></b>: how often q occurs across all reads; <b>f<sub>max</sub></b>: the count of the most common k-mer. So f<sub>max</sub> / f<sub>q</sub> is large for rare k-mers and 1 for the most common one.</li>
+    <li>The <b>logarithm</b> squashes the range, so a k-mer 1,000 times rarer gets about 3 times the weight, not 1,000 times.</li>
+    <li><b>a</b> (default 0.9) sets how strongly rare k-mers are preferred; <b>T</b> rescales all values to run from 1 up to idf<sub>max</sub> (default 3).</li>
+    <li>To save memory, only the most abundant k-mers are recorded (by default the top 0.0005%). <b>Every other k-mer gets the maximum weight.</b></li>
+  </ul>
+  <p class="why">Key point: repetitive k-mers are down-weighted but never thrown away, so true overlaps inside repeats can still be found.</p>
+  <p class="paper">Paper: p. 723–724; Equations 1–2, p. 732.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 2 draws the k-mer spectrum and the weight curve →</a>
+</section>
 
-      const minOff = Math.min(...placed.map(r => r.offset));
-      placed.forEach(r => r.offset -= minOff);
+<section class="step" id="s-minhash">
+  <h3><span class="num">C2</span>MinHash sketches: finding candidate overlaps</h3>
+  <div class="io"><div><b>In</b>reads and k-mer weights</div><div><b>Out</b>a list of read pairs that probably overlap</div></div>
+  <p>With millions of reads there are trillions of pairs, far too many to align. MHAP (the MinHash Alignment Process, Berlin et al. 2015) compresses each read into a <b>sketch</b>:</p>
+  <ol>
+    <li>A <b>hash function</b> turns each k-mer into a random-looking number, always the same number for the same k-mer. MHAP uses MurmurHash3. It is like shuffling the dictionary in a fixed way.</li>
+    <li>For each read, keep only the k-mer with the <b>smallest</b> hash (the "min-mer").</li>
+    <li>Repeat with s different hash functions. The s min-mers are the read's sketch, a fixed size however long the read is.</li>
+  </ol>
+  <p><b>Why it works.</b> The <b>Jaccard similarity</b> of two reads is the number of k-mers they share divided by the number of distinct k-mers in both. The probability that two reads have the same min-mer for one hash function equals their Jaccard similarity. So the fraction of matching sketch slots estimates it. Sketches go into lookup tables, so each read finds the reads that share its min-mers without being compared to all the others.</p>
+  <p><b>Worked example.</b> Read A = ACGTAC has the 3-mers ACG, CGT, GTA, TAC. Read B = GTACTT has GTA, TAC, ACT, CTT. They share 2 of 6 distinct 3-mers, so the Jaccard similarity is 1/3. Under a random shuffle, the first of the six is a shared one in 2 cases out of 6, so their min-mers match with probability 1/3.</p>
+  <p><b>Adding the weights.</b> A k-mer with weight w is hashed w times per slot and its smallest value counts, like holding w lottery tickets instead of one. Informative k-mers win slots more often; repeat k-mers keep a single ticket. Weights are rounded to whole numbers to keep this fast.</p>
+  <p class="why">The paper's test (p. 723–724): the anthrax bacterium <i>Bacillus anthracis</i> carries a plasmid, pXO1, that was sequenced at about 487× against 76× for the chromosome. To a fixed threshold, the plasmid looks like a repeat. Overlap sensitivity on the plasmid was 26% for MHAP with a fixed threshold, 17% for Minimap and 60% for DALIGNER. With tf-idf weighting, Canu reached 89% at 99.5% precision (PPV), with no tuning and no extra running time.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 3 repeats this experiment with a 3-copy plasmid →</a>
+</section>
 
-      const maxLen = Math.max(...placed.map(r => r.offset + r.seq.length));
-      const pileup = Array.from({ length: maxLen }, () => ({}));
-      placed.forEach(r => {
-        for (let i = 0; i < r.seq.length; i++) {
-          const b = r.seq[i];
-          pileup[r.offset + i][b] = (pileup[r.offset + i][b] || 0) + 1;
-        }
-      });
+<section class="step" id="s-mash">
+  <h3><span class="num">C3</span>Second-stage filter: Mash estimates, then the overlap store</h3>
+  <div class="io"><div><b>In</b>candidate pairs</div><div><b>Out</b>overlaps with orientation, position, length and estimated error, stored for fast lookup</div></div>
+  <p>For each candidate pair, MHAP must find <i>where</i> the reads overlap and how good the overlap is. The updated MHAP in Canu uses a <b>bottom sketch</b>, an idea from the Mash tool (Ondov et al. 2016). It uses one hash function and keeps the s smallest values of each read together with their positions (Canu keeps 1,500 per read).</p>
+  <ul>
+    <li>Shared entries show whether the other read comes from the same or the opposite DNA strand, and how far it is shifted. That gives the overlap's extent.</li>
+    <li>A neat property: the sketch of any part of a read is just the entries that fall in that part. So the similarity <i>inside the overlap</i> can be measured directly.</li>
+    <li>That similarity J becomes an estimated error rate through the <b>Mash distance</b>, D = −(1/k) × ln(2J / (1 + J)). The idea: one wrong letter spoils up to k overlapping k-mers, so fewer shared k-mers means more differences, in a predictable way. No alignment is needed.</li>
+  </ul>
+  <p>The new MHAP is about 10 times faster on average than the original, and over 40 times faster on mammalian genomes (p. 732). The overlaps, computed in many parallel jobs, are then gathered with a parallel <b>bucket sort</b>. Each job writes its overlaps into buckets by read range, each bucket is sorted, and an index records where each read's overlaps start (p. 733).</p>
+  <a class="lablink" href="lab.html#demo">Lab step 4 compares estimated and true overlaps →</a>
+</section>
 
-      const consensus = pileup.map(col =>
-        Object.entries(col).sort((a, b) => b[1] - a[1])[0]?.[0] || "N"
-      ).join("");
+<section class="step" id="s-correct">
+  <h3><span class="num">C4</span>Correcting the reads</h3>
+  <div class="io"><div><b>In</b>raw reads and their overlaps</div><div><b>Out</b>corrected reads, about 1–2% error, sometimes split</div></div>
+  <p>A naive approach would correct each read by voting among <i>all</i> reads that overlap it. In a repeat, though, reads from different copies would outvote each other and erase the differences that tell the copies apart. Canu uses two filters, first introduced in its predecessor PBcR (p. 733):</p>
+  <ol>
+    <li><b>Global filter: where each read gives evidence.</b> Each read may help correct at most <b>C</b> other reads, where C is the expected coverage. It chooses its C best overlaps by length × identity. Reads from the same repeat copy share fewer differences, so they tend to pick each other. This also stops a few high-quality reads from dominating everywhere.</li>
+    <li><b>Local filter: what each read accepts.</b> Each read keeps at most the <b>2C</b> best pieces of evidence offered to it. This mainly keeps the work manageable.</li>
+    <li><b>Choosing reads.</b> Canu predicts each read's length after correction and corrects the longest reads up to a chosen total coverage, because long reads are the most valuable.</li>
+    <li><b>The vote (falcon_sense).</b> The evidence reads are aligned to the read with Myers' O(ND) algorithm, which is fast when sequences are similar. The alignments are merged into a <b>directed acyclic graph</b>: a network of arrows that never loops back, where each path spells a possible version of the read. The corrected read is the heaviest path, the version most reads support. Arrows with weight below 4 are dropped, which <b>splits</b> the read where evidence is too thin.</li>
+  </ol>
+  <a class="lablink" href="lab.html#demo">Lab step 5 shows the vote for one read, letter by letter →</a>
+</section>
 
-      const coverage = pileup.map(col => Object.values(col).reduce((a, b) => a + b, 0));
+<h2>D. The trimming stage</h2>
 
-      return {
-        aligned: placed.map(r => ({
-          ...r,
-          corrected: consensus.slice(r.offset, r.offset + r.seq.length)
-        })),
-        consensus,
-        coverage,
-        unanchored: unanchoredCount
-      };
-    }
+<section class="step" id="s-trim">
+  <h3><span class="num">D1</span>Trimming, chimeras and hairpins</h3>
+  <div class="io"><div><b>In</b>corrected reads</div><div><b>Out</b>trimmed reads: only well-supported parts</div></div>
+  <ol>
+    <li><b>Overlap again, precisely.</b> Corrected reads are overlapped with full gapped alignments (overlapInCore), so overlap ends are exact.</li>
+    <li><b>Overlap-based trimming</b> (from Miller et al. 2008). Each read is cut to its largest part covered by at least C overlaps of at most E error and at least L letters. These settings depend on the technology.</li>
+    <li><b>Hairpins.</b> A missed hairpin adapter shows up as several reads overlapping the read both forwards and backwards around one short central spot, with few reads spanning that spot. The read is trimmed to its largest supported part.</li>
+    <li><b>Chimeras.</b> A junction between two unrelated pieces is a spot that few or no reads cross. The read is cut there.</li>
+  </ol>
+  <p class="paper">Paper: Methods, p. 733.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 6 shows overlap depth along faulty reads →</a>
+</section>
 
-function render() {
-      const { aligned, consensus, coverage, unanchored } = alignReadsByKmer(reads, kSize);
-      const view = document.getElementById("view");
-      const warnHtml = unanchored > 0
-        ? `<p class="warn"><strong>Note:</strong> ${unanchored} read(s) shared no exact ${kSize}-mer anchor. Try lowering <strong>k</strong> to increase overlap sensitivity.</p>`
-        : "";
+<h2>E. The assembly stage</h2>
 
-      if (step === 0) {
-        const counts = {};
-        reads.forEach(r => {
-          for (let i = 0; i <= r.seq.length - kSize; i++) {
-            const km = r.seq.slice(i, i + kSize);
-            counts[km] = (counts[km] || 0) + 1;
-          }
-        });
-        const topKmers = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 14);
+<section class="step" id="s-oea">
+  <h3><span class="num">E1</span>Overlaps for assembly, and overlap error adjustment</h3>
+  <div class="io"><div><b>In</b>trimmed reads</div><div><b>Out</b>overlaps with adjusted error rates</div></div>
+  <p>The trimmed reads are overlapped once more. Then comes a last attempt to separate real differences from leftover sequencing errors, an idea from Holt et al. (2002):</p>
+  <ol>
+    <li><b>First pass:</b> every letter of every read is compared with the overlapping reads. A letter the others outvote is marked as a probable error, unless enough other reads support it, in which case it is kept as a real difference.</li>
+    <li><b>Second pass:</b> the reads are <i>not</i> changed, because that would invalidate the overlaps. Instead, each overlap's error rate is recomputed as if the probable errors were fixed.</li>
+  </ol>
+  <p class="why">Result: true overlaps look almost perfect, while overlaps between different repeat copies keep their real differences. This makes the cutoff in the next step much sharper.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 7 shows error rates before and after →</a>
+</section>
 
-        view.innerHTML = `
-          <h3>Step 1: Raw Reads (${reads.length} reads) &amp; ${kSize}-mer Seeds</h3>
-          <p>Canu extracts <strong>${kSize}-mers</strong> and weights rare seeds higher (TF-IDF) to find true overlaps.</p>
-          <div class="scroll-box">
-            ${reads.map(r => `<div class="read-line"><strong>${r.id}:</strong> ${r.seq}</div>`).join("")}
-          </div>
-          <div class="kmer-list">
-            ${topKmers.map(([km, c]) => `<span class="chip">${km} (${c}x)</span>`).join("")}
-          </div>
-        `;
-      } else if (step === 1) {
-        view.innerHTML = `
-          <h3>Step 2: ${kSize}-mer Overlap Alignment &amp; Error Correction</h3>
-          ${warnHtml}
-          <p>Reads anchored via shared ${kSize}-mers vote on each column; sequencing errors are corrected (green).</p>
-          <div class="scroll-box">
-            ${aligned.map(r => {
-              const html = r.corrected.split("").map((b, i) =>
-                b !== r.seq[i] ? `<span class="fix">${b}</span>` : b
-              ).join("");
-              return `<div class="read-line"><strong>${r.id}:</strong> ${"&nbsp;".repeat(r.offset)}${html}</div>`;
-            }).join("")}
-          </div>
-        `;
-      } else if (step === 2) {
-        view.innerHTML = `
-          <h3>Step 3: Overlap-Based Trimming</h3>
-          ${warnHtml}
-          <p>Single-coverage overhangs (faded/strikethrough) are trimmed so low-support ends do not corrupt the graph.</p>
-          <div class="scroll-box">
-            ${aligned.map(r => {
-              const html = r.corrected.split("").map((b, i) =>
-                coverage[r.offset + i] < 2 ? `<span class="trim">${b}</span>` : b
-              ).join("");
-              return `<div class="read-line"><strong>${r.id}:</strong> ${"&nbsp;".repeat(r.offset)}${html}</div>`;
-            }).join("")}
-          </div>
-        `;
-      } else {
-        const trimmedContig = consensus.split("").filter((_, idx) => coverage[idx] >= 2).join("");
-        view.innerHTML = `
-          <h3>Step 4: Final Assembled Contig (${trimmedContig.length} bp)</h3>
-          ${warnHtml}
-          <p>Trimmed reads traverse the Best Overlap Graph to produce the consensus contig:</p>
-          <div class="scroll-box" style="color:#1e3a8a; font-weight:bold;">${trimmedContig || "(Insufficient overlap — lower k-mer size)"}</div>
-        `;
-      }
-    }
+<section class="step" id="s-bogart">
+  <h3><span class="num">E2</span>Bogart, part 1: the error cutoff and the best overlap graph</h3>
+  <div class="io"><div><b>In</b>overlaps</div><div><b>Out</b>a "best overlap graph" and a data-driven error cutoff</div></div>
+  <figure class="figure">
+    <svg viewBox="0 0 820 130" role="img" aria-label="Dovetail and containment overlaps">
+      <style>.t2{font:13px system-ui,sans-serif;fill:var(--text-primary)}</style>
+      <g stroke-width="8" stroke-linecap="round">
+        <line x1="30" y1="50" x2="250" y2="50" stroke="var(--series-1)"/><line x1="170" y1="72" x2="380" y2="72" stroke="var(--series-2)"/>
+        <line x1="470" y1="50" x2="760" y2="50" stroke="var(--series-1)"/><line x1="560" y1="72" x2="680" y2="72" stroke="var(--series-2)"/>
+      </g>
+      <text class="t2" x="30" y="20">dovetail overlap: end meets end</text><text class="t2" x="470" y="20">containment: one read lies inside another</text>
+      <text class="t2" x="30" y="110">each read end keeps only its longest dovetail: its "best overlap"</text>
+      <text class="t2" x="470" y="110">contained reads are set aside, placed later</text>
+    </svg>
+  </figure>
+  <p>Bogart builds the assembly graph with a variant of the <b>best overlap graph</b> (BOG) from the Celera Assembler (Miller et al. 2008):</p>
+  <ol>
+    <li><b>Set aside contained reads.</b> They add no length; they are placed later.</li>
+    <li><b>Keep only best overlaps.</b> Every read has two ends, and each end keeps only its longest dovetail overlap. This greedy choice is what makes the graph small. A mammalian BOG fits in about 64 GB of memory, and Canu's human assembly needed under 36 GB. A full "string graph" (Myers 2005) for the same data needed more than 1 TB in Miniasm and could not finish. The paper notes greedy is optimal when reads are long enough (Bresler et al. 2013). Its weakness is that a repeat longer than the overlaps can make a wrong overlap look best.</li>
+    <li><b>Learn the error cutoff from the data</b> (Figure 2A). The error rates of the best overlaps show how much noise is left. Bogart computes their <b>median</b> (the middle value) and <b>MAD</b> (median absolute deviation: the median distance from the median). The cutoff is <b>median + 6 × MAD</b>. Median-based measures are used because a few wild values barely move them. For the fruit fly the cutoff was 1.6%. It is usually under 2% for good PacBio data, against a fixed 5% in the older method.</li>
+    <li><b>Filter suspicious reads.</b> Reads not fully covered by good overlaps may be chimeras and are set aside. Best overlaps are normally mutual (A's best is B and B's best is A). Reads whose best overlaps are not mutual and differ a lot in length, often a sign of an insertion or deletion near an end, are also set aside.</li>
+  </ol>
+  <p class="why">The cutoff decides what can be separated. Two repeat copies, or two parental copies, that differ by more than the cutoff will not be joined, because the overlaps between them look too erroneous.</p>
+  <p class="paper">Paper: p. 724–725, Figure 2A; Methods, p. 733–734.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 8 draws the cutoff and the graph →</a>
+</section>
 
-    document.querySelectorAll("button[data-step]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        step = Number(btn.dataset.step);
-        document.querySelectorAll("button[data-step]").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        render();
-      });
-    });
+<section class="step" id="s-contigs">
+  <h3><span class="num">E3</span>Bogart, part 2: contigs, placement, bubbles and repeats</h3>
+  <div class="io"><div><b>In</b>the best overlap graph</div><div><b>Out</b>checked contigs and the assembly graph</div></div>
+  <ol>
+    <li><b>Initial contigs.</b> Walking from read to read along best overlaps gives the first contigs.</li>
+    <li><b>Local error profiles</b> (Figure 2B). Error is not even along the genome, so each window of each contig gets its own expected error rate from the overlaps used to build it.</li>
+    <li><b>Placing reads.</b> Contained and set-aside reads are tried at every place their overlaps suggest. A placement whose average error exceeds the local profile probably belongs to another repeat copy or the other parental copy, and is rejected. The placement with the lowest error wins; reads that fit nowhere become "unassembled".</li>
+    <li><b>Bubbles.</b> Where the two parental copies differ by more than a few dozen letters, the less-read copy often forms a small extra contig, called a bubble. Contigs with very few reads, or with more than 75% of their reads overlapping another contig, are treated as bubbles and their reads are placed elsewhere. Full haplotype separation was left for future work.</li>
+    <li><b>Checking for repeats</b> (Figure 2C–D). Because the greedy graph keeps only best overlaps, it may have taken a wrong turn. Bogart uses all the overlaps to mark places where other reads suggest a different path out of the contig. For each such region:
+      <ul><li>if one read <b>spans</b> the whole region, the contig is confirmed (2C);</li>
+      <li>if no alternative overlap is about as good, it is also kept;</li>
+      <li>otherwise the contig is <b>split</b> into at least three pieces: the repeat and the two sides (2D). The connections are kept in the graph.</li></ul></li>
+  </ol>
+  <p class="why">The test (p. 725): in simulated data with two repeat copies and no spanning reads, Canu separated the copies once they differed by 3% or more. FALCON needed 5% and Miniasm, which skips correction, needed 13%.</p>
+  <figure class="figure">
+    <svg viewBox="0 0 820 150" role="img" aria-label="Spanned repeat kept, unspanned repeat split">
+      <style>.t3{font:13px system-ui,sans-serif;fill:var(--text-primary)}</style>
+      <rect x="20" y="30" width="360" height="8" fill="var(--text-primary)"/><rect x="150" y="24" width="100" height="20" fill="var(--series-4)" opacity=".5"/>
+      <line x1="110" y1="62" x2="290" y2="62" stroke="var(--series-6)" stroke-width="7" stroke-linecap="round"/>
+      <text class="t3" x="20" y="98">a read spans the repeat: keep the contig</text>
+      <rect x="440" y="30" width="105" height="8" fill="var(--text-primary)"/><rect x="565" y="30" width="100" height="8" fill="var(--series-4)"/><rect x="685" y="30" width="115" height="8" fill="var(--text-primary)"/>
+      <line x1="480" y1="62" x2="600" y2="62" stroke="var(--series-1)" stroke-width="7" stroke-linecap="round"/><line x1="630" y1="78" x2="760" y2="78" stroke="var(--series-1)" stroke-width="7" stroke-linecap="round"/>
+      <text class="t3" x="440" y="110">no read spans it and an alternative is as good:</text><text class="t3" x="440" y="128">split into three contigs</text>
+    </svg>
+  </figure>
+  <a class="lablink" href="lab.html#demo">Lab step 9 marks every repeat check and its verdict →</a>
+</section>
 
-    document.getElementById("kSlider").addEventListener("input", e => {
-      kSize = Number(e.target.value);
-      document.getElementById("kVal").textContent = kSize;
-      render();
-    });
+<section class="step" id="s-consensus">
+  <h3><span class="num">E4</span>Consensus and outputs</h3>
+  <div class="io"><div><b>In</b>contig layouts (which reads go where)</div><div><b>Out</b>contig sequences, the assembly graph, unassembled reads</div></div>
+  <p>For each contig, Canu splices a template from the reads at their positions. The template is accurate inside each read but may have small gaps or extra letters at the seams. So every read of the contig is aligned back to the template (again with Myers' algorithm), the alignments are merged into a directed acyclic graph, and the consensus is read off it. This is a modified version of pbdagcon (Chin et al. 2013).</p>
+  <p>Outputs include the contigs in FASTA, unassembled reads, reports, and the assembly graph in <b>GFA</b> (Graphical Fragment Assembly) format. The graph keeps structure that a list of contigs cannot show. In Figure 3, fruit fly chromosome arm 2L is one connected piece of the graph, though broken near a cluster of 100–200 copies of the histone genes spanning more than 500,000 letters. Viewers such as Bandage draw these graphs.</p>
+  <a class="lablink" href="lab.html#demo">Lab step 10 builds contigs, computes NG50 and lets you download FASTA and GFA →</a>
+</section>
 
-    document.getElementById("regenBtn").addEventListener("click", () => {
-      reads = generateRandomReads(75);
-      document.getElementById("fastaInput").value = reads.map(r => `>${r.id}\n${r.seq}`).join("\n");
-      render();
-    });
+<h2>F. After the contigs</h2>
 
-    document.getElementById("toggleFastaBtn").addEventListener("click", () => {
-      const drawer = document.getElementById("fastaDrawer");
-      drawer.style.display = drawer.style.display === "none" ? "block" : "none";
-    });
+<section class="step" id="f-after">
+  <h3><span class="num">F1</span>Polishing and evaluation</h3>
+  <p><b>Polishing</b> is a final proofreading of the contigs. Signal-level tools go back to the raw instrument data: <b>Quiver</b> for PacBio, which reached about 99.999% accuracy (Q50), and <b>Nanopolish</b> for Nanopore, limited to about 99.9% (Q30) by systematic errors. <b>Pilon</b> uses accurate Illumina short reads instead. <b>Racon</b> is a fast consensus tool.</p>
+  <p><b>Evaluation.</b> Continuity is measured by <b>NG50</b>. Sort the contigs longest first and add up their lengths; NG50 is the length of the contig where the running total passes half the genome size. For example, with a 100-million-letter genome and contigs of 40, 25, 15, 10 and 5 million, the total passes 50 at the 25-million contig, so NG50 = 25 million. Correctness is checked by aligning contigs to a reference with MUMmer and counting structural errors (GAGE breakpoints: inversions, relocations, translocations). Accuracy is percent identity or Phred QV.</p>
+</section>
 
-    document.getElementById("applyFastaBtn").addEventListener("click", () => {
-      const parsed = parseFasta(document.getElementById("fastaInput").value);
-      if (parsed.length >= 2) {
-        reads = parsed;
-        render();
-      } else {
-        alert("Please enter at least 2 valid DNA sequences (minimum 4 bp each).");
-      }
-    });
+<section class="step" id="f-results">
+  <h3><span class="num">F2</span>What the paper found</h3>
+  <table class="simple">
+    <tr><th>Test</th><th>Result</th></tr>
+    <tr><td>Human (CHM1, P6-C4 data)</td><td>NG50 about 22 Mbp in about 22,700 CPU hours; FALCON reached 9.5 Mbp in about 68,800 (Table 1)</td></tr>
+    <tr><td>Against Celera Assembler</td><td>same human data: more than 250,000 CPU hours and NG50 4 Mbp before; under 25,000 CPU hours and NG50 above 7 Mbp with Canu</td></tr>
+    <tr><td>Fruit fly</td><td>NG50 21.3 Mbp (FALCON 9.8, Miniasm 5.8)</td></tr>
+    <tr><td>E. coli (PacBio)</td><td>one 4.68 Mbp contig, no structural errors, 99.9999% identity after Quiver</td></tr>
+    <tr><td>Coverage (<i>Arabidopsis</i>)</td><td>at 20× PacBio, more continuous than hybrid SPAdes with 20× PacBio plus 100× Illumina</td></tr>
+    <tr><td>Nanopore bacteria</td><td>complete genomes from Nanopore alone; even 70%-accurate 1D reads assembled after 10 rounds of correction</td></tr>
+    <tr><td>Diploid human (HX1)</td><td>NG50 9.0 Mbp (FALCON 7.6), but the parental copies were merged</td></tr>
+  </table>
+</section>
 
-    reads = generateRandomReads(75);
-    document.getElementById("fastaInput").value = reads.map(r => `>${r.id}\n${r.seq}`).join("\n");
-    render();
-  </script>
+<section class="step" id="f-limits">
+  <h3><span class="num">F3</span>Limits and what came next</h3>
+  <ul>
+    <li><b>Haplotypes.</b> Canu separates parental copies only where they differ by more than the post-correction error (about 1.5% for recent PacBio data). Human copies differ much less, so they merge. Later tools tackled this: FALCON-Unzip, HiCanu, and hifiasm with accurate HiFi reads.</li>
+    <li><b>Very long repeats</b> that no read spans stay unresolved, but the GFA graph shows exactly where they are.</li>
+    <li><b>Long-range data</b> such as Hi-C (which DNA pieces touch inside the nucleus), optical maps, or 10x linked reads could guide walks through the graph toward complete chromosomes, from telomere to telomere.</li>
+  </ul>
+</section>
+
+<section id="glossary">
+  <h2>Glossary</h2>
+  <dl class="glossary">
+    <dt>Allele</dt><dd>One version of a stretch of DNA; the two parental copies may carry different alleles.</dd>
+    <dt>Assembly graph</dt><dd>A network where reads or contigs are points and overlaps are links. Tangles show where repeats make the order uncertain.</dd>
+    <dt>Base / base pair (bp)</dt><dd>One letter of DNA. kbp = thousand, Mbp = million, Gbp = billion letters.</dd>
+    <dt>Best overlap graph (BOG)</dt><dd>A graph that keeps only the longest overlap at each read end; Bogart is Canu's version.</dd>
+    <dt>Bubble</dt><dd>A small extra contig that is really an alternative version (often the other parental copy) of part of a larger contig.</dd>
+    <dt>Chimera</dt><dd>A read made of two unrelated DNA pieces stuck together.</dd>
+    <dt>Containment / dovetail</dt><dd>A containment overlap has one read wholly inside another; a dovetail joins the end of one read to the end of another.</dd>
+    <dt>Contig</dt><dd>A continuous assembled stretch with no gaps.</dd>
+    <dt>Coverage (depth)</dt><dd>Total letters read divided by genome size; 20× means each spot is read about 20 times.</dd>
+    <dt>De novo assembly</dt><dd>Assembly from scratch, without a reference genome to copy.</dd>
+    <dt>Diploid / haploid</dt><dd>Two copies of each chromosome / one copy.</dd>
+    <dt>FASTA / FASTQ</dt><dd>Text formats for sequences; FASTQ adds a quality score per letter.</dd>
+    <dt>GFA</dt><dd>Graphical Fragment Assembly, a file format for assembly graphs.</dd>
+    <dt>Hairpin adapter</dt><dd>A looped adapter linking the two DNA strands; if missed, a read contains its own mirror image.</dd>
+    <dt>Haplotype</dt><dd>The sequence of one inherited copy of a chromosome.</dd>
+    <dt>Hash function</dt><dd>A rule that turns any input into a random-looking number, always the same for the same input.</dd>
+    <dt>Jaccard similarity</dt><dd>Shared items divided by all distinct items in two sets.</dd>
+    <dt>k-mer</dt><dd>A run of k letters; reads are compared by the k-mers they share.</dd>
+    <dt>MAD</dt><dd>Median absolute deviation: the median distance of values from their median; a robust measure of spread.</dd>
+    <dt>Mash distance</dt><dd>An error-rate estimate computed from shared k-mers, without alignment.</dd>
+    <dt>MHAP</dt><dd>MinHash Alignment Process, Canu's overlapper for noisy reads.</dd>
+    <dt>MinHash / sketch</dt><dd>Keeping only the smallest-hash k-mer per hash function, giving a small fixed-size summary of a read.</dd>
+    <dt>N50 / NG50</dt><dd>The contig length at which contigs, sorted longest first, reach half the assembly size (N50) or half the genome size (NG50).</dd>
+    <dt>Phasing</dt><dd>Sorting differences into the correct parental copy.</dd>
+    <dt>Plasmid</dt><dd>A small extra DNA ring in many bacteria, often present in several copies.</dd>
+    <dt>Polishing</dt><dd>Final correction of letter-level errors in an assembly.</dd>
+    <dt>PPV / sensitivity</dt><dd>PPV: share of reported overlaps that are real. Sensitivity: share of real overlaps that were found.</dd>
+    <dt>Read</dt><dd>The letters of one DNA piece as reported by the sequencer.</dd>
+    <dt>Repeat</dt><dd>A DNA stretch present more than once in the genome.</dd>
+    <dt>Soft-masked</dt><dd>Written in lower case in a FASTA file to mark a known repeat (common in UCSC downloads).</dd>
+    <dt>tf-idf</dt><dd>Term frequency × inverse document frequency: a weight that favours words, or k-mers, that are frequent here but rare overall.</dd>
+  </dl>
+</section>
+
+<section id="sources">
+  <h2>Sources</h2>
+  <ul>
+    <li>Koren S, Walenz BP, Berlin K, Miller JR, Bergman NH, Phillippy AM. Canu: scalable and accurate long-read assembly via adaptive k-mer weighting and repeat separation. <i>Genome Research</i> 27:722–736 (2017). <a href="https://doi.org/10.1101/gr.215087.116">doi:10.1101/gr.215087.116</a></li>
+    <li>Canu source code and documentation: <a href="https://github.com/marbl/canu">github.com/marbl/canu</a></li>
+    <li>Berlin K et al. Assembling large genomes with single-molecule sequencing and locality-sensitive hashing. <i>Nature Biotechnology</i> (2015). <a href="https://doi.org/10.1038/nbt.3238">doi:10.1038/nbt.3238</a></li>
+    <li>Ondov BD et al. Mash: fast genome and metagenome distance estimation using MinHash. <i>Genome Biology</i> (2016).</li>
+    <li>Miller JR et al. Aggressive assembly of pyrosequencing reads with mates. <i>Bioinformatics</i> (2008), the best overlap graph.</li>
+  </ul>
+</section>
+</main>
+</div>
+<footer class="site">A teaching site about Koren et al. (2017). The interactive lab is a simplified re-implementation for learning, not the Canu software.</footer>
+<script>
+  // highlight the current section in the contents
+  const links = [...document.querySelectorAll('#toc a')];
+  const secs = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const obs = new IntersectionObserver(es => {
+    es.forEach(e => { if (e.isIntersecting) { links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); } });
+  }, { rootMargin: '-80px 0px -70% 0px' });
+  secs.forEach(s => obs.observe(s));
+</script>
 </body>
 </html>

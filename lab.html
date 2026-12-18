@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canu, step by step: the interactive lab</title>
+<meta name="description" content="Paste or upload a FASTA file, simulate long-read sequencing, and watch every stage of a Canu-style assembly run in your browser.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 18c4 6 22 6 26 0' fill='none' stroke='%23257de0' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M8 13h16' stroke='%23f47230' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar"><div class="inner">
+  <a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 18c4 6 22 6 26 0" fill="none" stroke="var(--series-1)" stroke-width="3" stroke-linecap="round"/><path d="M8 13h16" stroke="var(--series-2)" stroke-width="3" stroke-linecap="round"/></svg>Canu, step by step</a>
+  <nav><a href="index.html">Guide</a><a href="lab.html" class="active">Interactive lab</a><a href="index.html#glossary">Glossary</a></nav>
+</div></header>
+
+<main class="lab">
+  <h1>The interactive lab</h1>
+  <p class="lede">Give the lab a DNA sequence: the built-in demo, a piece of a fruit fly or human chromosome, or any FASTA file. It simulates a long-read sequencing run on that sequence, then runs every stage of a Canu-style assembly in your browser and draws what each stage does. Nothing is uploaded anywhere.</p>
+  <div class="warn"><b>What this is, and isn't.</b> This lab is "canu-lite", a teaching re-implementation of the ideas in Koren et al. (2017), written to run on 10 to 200 thousand letters so every step can be drawn. It is not the real Canu program and its numbers will differ from the paper's. Each step says what it simplifies. To assemble real data, use <a href="https://github.com/marbl/canu" target="_blank" rel="noopener">Canu itself</a>.</div>
+
+  <div class="lab-intro">
+    <section class="card" id="inputCard">
+      <h2>1. Choose a sequence</h2>
+      <div class="tabs" role="tablist">
+        <button class="on" data-tab="demo">Demo genome</button>
+        <button data-tab="paste">Paste FASTA</button>
+        <button data-tab="upload">Upload a FASTA file</button>
+      </div>
+      <div class="tabpane on" id="tab-demo">
+        <p>A made-up genome about 28,000 letters long:</p>
+        <ul class="hint">
+          <li>a 20.4 kb "chromosome" with one repeated element in three copies: an original, a copy 4% different, and a copy 12% different</li>
+          <li>an 8 kb "plasmid" carried in three copies per cell. This mirrors the anthrax plasmid test in the paper. Real plasmids are circular; here it is a straight piece to keep things simple.</li>
+        </ul>
+        <button class="btn primary" id="useDemo">Use the demo genome</button>
+      </div>
+      <div class="tabpane" id="tab-paste">
+        <p class="hint">Paste one or more FASTA records (a header line starting with <code>&gt;</code>, then the letters). You can also paste reads in FASTA or FASTQ format.</p>
+        <textarea id="pasteBox" placeholder=">my_sequence&#10;ACGTTGCA..."></textarea>
+        <div class="row"><button class="btn primary" id="readPaste">Read pasted text</button><span class="hint" id="pasteMsg"></span></div>
+      </div>
+      <div class="tabpane" id="tab-upload">
+        <p class="hint">Choose a <code>.fa</code>, <code>.fasta</code>, <code>.fna</code> or <code>.fa.gz</code> file. Whole chromosomes and whole genomes are fine: the file is scanned once, then only the region you pick is read. Where to get one:</p>
+        <ul class="hint">
+          <li>Fruit fly (<i>Drosophila melanogaster</i>, dm6): <a href="https://hgdownload.soe.ucsc.edu/goldenPath/dm6/chromosomes/" target="_blank" rel="noopener">UCSC dm6 chromosomes</a>. Try <code>chr2L.fa.gz</code> (about 7 MB).</li>
+          <li>Human (hg38): <a href="https://hgdownload.soe.ucsc.edu/goldenPath/hg38/chromosomes/" target="_blank" rel="noopener">UCSC hg38 chromosomes</a>. <code>chr21.fa.gz</code> is the smallest (about 12 MB).</li>
+          <li>Or any genome from <a href="https://www.ncbi.nlm.nih.gov/datasets/genome/" target="_blank" rel="noopener">NCBI Datasets</a>.</li>
+        </ul>
+        <input type="file" id="fileInput" accept=".fa,.fasta,.fna,.fas,.fa.gz,.fasta.gz,.fna.gz,.fq,.fastq,.gz,.txt">
+        <div class="progressbar" id="fileProg" hidden><div></div></div>
+        <div class="hint" id="fileMsg"></div>
+      </div>
+
+      <div id="regionBox" hidden>
+        <h3>Pick a region</h3>
+        <p class="hint">A real chromosome is millions of letters long, too much for a browser. Pick a window of 10,000 to 200,000 letters. Lower-case letters in UCSC files are repeats that were found and masked ("soft-masked"); runs of N are gaps in the reference.</p>
+        <div class="fields">
+          <label class="field">Sequence<select id="recSel"></select></label>
+          <label class="field">Start position<input type="number" id="regStart" min="0" step="1000" value="0"></label>
+          <label class="field">Length (letters)<input type="number" id="regLen" min="2000" max="200000" step="1000" value="20000"></label>
+        </div>
+        <div class="row">
+          <button class="btn primary" id="useRegion">Use this region</button>
+          <button class="btn" id="randRegion">Random region without gaps</button>
+          <label class="check" id="useAllWrap" hidden><input type="checkbox" id="useAll"> use all records together</label>
+        </div>
+      </div>
+
+      <div id="readsBox" hidden>
+        <h3>These look like reads</h3>
+        <p class="hint">Your input has many short records, so it may already be sequencing reads. You can assemble them directly (no simulation), or treat each record as part of a genome.</p>
+        <div class="fields">
+          <label class="field">Mode<select id="readsMode"><option value="reads">Assemble them as reads</option><option value="genome">Treat as a genome and simulate reads</option></select></label>
+          <label class="field">Estimated genome size (letters)<input type="number" id="genomeSizeIn" min="1000" step="1000" value="50000"></label>
+        </div>
+        <button class="btn primary" id="useReads">Use these records</button>
+      </div>
+
+      <div class="summary" id="inputSummary">No sequence chosen yet. Start with the demo genome if you are unsure.</div>
+    </section>
+
+    <section class="card" id="settingsCard">
+      <h2>2. Settings</h2>
+      <div class="fields">
+        <label class="field">Sequencing machine
+          <select id="preset">
+            <option value="pacbio">PacBio CLR-like (about 10% random errors)</option>
+            <option value="ont2d">Nanopore 2D-like (about 12%, some systematic)</option>
+            <option value="ont1d">Nanopore 1D-like (about 28%, very hard)</option>
+            <option value="hifi">Low error (1%)</option>
+            <option value="perfect">Perfect reads (no errors)</option>
+          </select></label>
+        <label class="field">Coverage (x)<input type="number" id="coverage" min="5" max="60" value="20"></label>
+        <label class="field">Mean read length<input type="number" id="meanLen" min="500" max="30000" step="500" value="3000"></label>
+        <label class="field">Read length spread (SD)<input type="number" id="sdLen" min="0" max="20000" step="250" value="1500"></label>
+        <label class="field">Chimeric reads (%)<input type="number" id="chim" min="0" max="20" step="0.5" value="1"></label>
+        <label class="field">Hairpin reads (%)<input type="number" id="hair" min="0" max="20" step="0.5" value="1"></label>
+        <label class="field">Random seed<input type="number" id="seed" min="1" value="7"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="bothStrands" checked> reads come from both DNA strands</label>
+      <details class="adv"><summary>Assembly settings (advanced)</summary>
+        <div class="fields">
+          <label class="field">k-mer size for MinHash<input type="number" id="k" min="8" max="16" value="12"></label>
+          <label class="field">Sketch size (hash functions)<input type="number" id="sketchSize" min="32" max="1024" step="32" value="192"></label>
+          <label class="field">Min. shared sketch slots<input type="number" id="minShared" min="1" max="20" value="2"></label>
+          <label class="field">tf-idf a<input type="number" id="a" min="0" max="1" step="0.05" value="0.9"></label>
+          <label class="field">idf max<input type="number" id="idfMax" min="1" max="8" step="0.5" value="3"></label>
+          <label class="field">Most common k-mers recorded (%)<input type="number" id="topFrac" min="0.01" max="10" step="0.05" value="0.5"></label>
+          <label class="field">Min. overlap (letters)<input type="number" id="minOverlap" min="200" max="5000" step="100" value="500"></label>
+          <label class="field">Min. support to keep a letter<input type="number" id="minSupport" min="2" max="10" value="4"></label>
+          <label class="field">Cutoff = median + this x MAD<input type="number" id="madMult" min="1" max="12" step="0.5" value="6"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="compareFixed" checked> also run old-style fixed-threshold filtering for comparison</label>
+      </details>
+      <p class="hint">Changing anything resets the run. With the default settings the whole run takes about 10 to 40 seconds, depending on your computer.</p>
+    </section>
+  </div>
+
+  <div class="card control-bar">
+    <button class="btn primary" id="runNext" disabled>Run next step</button>
+    <button class="btn" id="runAll" disabled>Run all steps</button>
+    <button class="btn" id="reset" disabled>Reset</button>
+    <div class="dots" id="dots"></div>
+    <div class="status" id="status">Choose a sequence to begin.</div>
+  </div>
+
+  <div id="steps"></div>
+</main>
+<div class="tip" id="tip"></div>
+<footer class="site">A teaching site about Koren S, Walenz BP, Berlin K, Miller JR, Bergman NH, Phillippy AM (2017) "Canu: scalable and accurate long-read assembly via adaptive k-mer weighting and repeat separation", <i>Genome Research</i> 27:722–736, <a href="https://doi.org/10.1101/gr.215087.116">doi:10.1101/gr.215087.116</a>. Everything runs in your browser.</footer>
+
+<script src="js/pipeline.js"></script>
+<script src="js/runner.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/fasta.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/lab.js"></script>
+</body>
+</html>
